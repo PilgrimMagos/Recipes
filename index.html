@@ -980,20 +980,55 @@ async function bootstrapSharedStorage(){
 }
 
 /* ==================== Summary + detail data ==================== */
+// Retries GET fetches with increasing backoff — read-only, so safe to retry.
+// Google's Drive API has a short rolling rate limit; two people browsing the
+// app around the same time can briefly trip it, and this smooths that over
+// rather than failing on the first hiccup.
+async function fetchJsonWithRetry(url, retries, delayMs){
+  retries = retries == null ? 2 : retries;
+  delayMs = delayMs == null ? 700 : delayMs;
+  let lastErr;
+  for(let attempt = 0; attempt <= retries; attempt++){
+    try{
+      const res = await fetch(url);
+      if(!res.ok) throw new Error('status ' + res.status);
+      return await res.json();
+    }catch(e){
+      lastErr = e;
+      if(attempt < retries) await new Promise(r => setTimeout(r, delayMs * (attempt + 1)));
+    }
+  }
+  throw lastErr;
+}
+
+let summaryLoadFailed = false; // true only when there's no cached copy to fall back on either
+
 async function loadSummary(){
   if(!SUMMARY_FILE_ID){
     recipes = [];
     return;
   }
   try{
-    const res = await fetch(publicFileUrl(SUMMARY_FILE_ID));
-    if(!res.ok) throw new Error('status ' + res.status);
-    const data = await res.json();
+    const data = await fetchJsonWithRetry(publicFileUrl(SUMMARY_FILE_ID));
     recipes = data.recipes || [];
+    summaryLoadFailed = false;
     setStatus('');
+    try{ localStorage.setItem('recipes:summaryCache', JSON.stringify(data)); }catch(e){}
   }catch(e){
-    recipes = [];
-    setStatus("Couldn't load the shared recipe list right now.");
+    // Retries already happened above. Fall back to the last successfully
+    // loaded copy on this device rather than showing an empty list, which
+    // would misleadingly look like the data itself is gone.
+    let cached = null;
+    try{ cached = JSON.parse(localStorage.getItem('recipes:summaryCache') || 'null'); }catch(e2){}
+    if(cached){
+      recipes = cached.recipes || [];
+      summaryLoadFailed = false;
+      setStatus("Showing the last saved copy — couldn't refresh from Drive just now.");
+    } else {
+      recipes = [];
+      summaryLoadFailed = true;
+      setStatus("Couldn't load the shared recipe list right now.");
+    }
   }
 }
 
@@ -1014,12 +1049,13 @@ async function saveSummary(){
 async function loadPantry(){
   if(!PANTRY_FILE_ID){ pantry = []; return; }
   try{
-    const res = await fetch(publicFileUrl(PANTRY_FILE_ID));
-    if(!res.ok) throw new Error('status ' + res.status);
-    const data = await res.json();
+    const data = await fetchJsonWithRetry(publicFileUrl(PANTRY_FILE_ID));
     pantry = data.pantry || [];
+    try{ localStorage.setItem('recipes:pantryCache', JSON.stringify(data)); }catch(e){}
   }catch(e){
-    pantry = [];
+    let cached = null;
+    try{ cached = JSON.parse(localStorage.getItem('recipes:pantryCache') || 'null'); }catch(e2){}
+    pantry = cached ? (cached.pantry || []) : [];
   }
 }
 
@@ -1047,9 +1083,7 @@ async function savePantry(){
 }
 
 async function loadDetail(fileId){
-  const res = await fetch(publicFileUrl(fileId));
-  if(!res.ok) throw new Error('status ' + res.status);
-  return await res.json();
+  return await fetchJsonWithRetry(publicFileUrl(fileId));
 }
 
 function hasVideoSource(sources){
@@ -1214,9 +1248,15 @@ function renderList(){
   if(recipes.length === 0){
     listEl.innerHTML = '';
     emptyEl.style.display = 'block';
-    emptyEl.textContent = SUMMARY_FILE_ID
-      ? (isEditor ? 'No recipes yet — add the first one.' : 'No recipes yet.')
-      : (isEditor ? 'No shared storage set up yet — sign in to set it up.' : 'Sign in as an editor to set up shared storage.');
+    if(summaryLoadFailed){
+      emptyEl.innerHTML = `Couldn't load the shared recipe list right now — this doesn't mean anything's missing, just that the connection to Drive failed.<br><button class="btn small" id="btn-retry-load" style="margin-top:10px;">Try again</button>`;
+      const retryBtn = document.getElementById('btn-retry-load');
+      if(retryBtn) retryBtn.onclick = async ()=>{ setStatus('Retrying…'); await loadSummary(); renderList(); };
+    } else {
+      emptyEl.textContent = SUMMARY_FILE_ID
+        ? (isEditor ? 'No recipes yet — add the first one.' : 'No recipes yet.')
+        : (isEditor ? 'No shared storage set up yet — sign in to set it up.' : 'Sign in as an editor to set up shared storage.');
+    }
     return;
   }
   if(items.length === 0){
