@@ -116,12 +116,24 @@
     padding:7px 13px; cursor:pointer; font-family:var(--font-body);
   }
   .segmented button.active{background:var(--mustard); color:var(--bg);}
-  .tag-chips{display:flex; gap:6px; flex-wrap:wrap;}
-  .tag-chip{
-    font-family:var(--font-mono); font-size:12px; padding:5px 11px; border-radius:999px;
-    border:1px solid var(--line-on-dark); background:transparent; color:var(--cream-soft); cursor:pointer;
+
+  .dropdown-filter{position:relative;}
+  .dropdown-toggle{white-space:nowrap;}
+  .dropdown-toggle.active-filter{border-color:var(--mustard); color:var(--mustard-soft);}
+  .dropdown-menu{
+    position:absolute; top:calc(100% + 6px); left:0; z-index:30;
+    background:var(--bg-elevated); border:1px solid var(--line-on-dark); border-radius:10px;
+    padding:6px; min-width:170px; max-height:260px; overflow-y:auto;
+    box-shadow:0 8px 24px rgba(0,0,0,.45);
+    display:none;
   }
-  .tag-chip.active{background:var(--mustard-soft); border-color:var(--mustard-soft); color:var(--bg);}
+  .dropdown-menu.open{display:block;}
+  .dropdown-menu button{
+    display:block; width:100%; text-align:left; background:transparent; border:none;
+    padding:8px 10px; border-radius:6px; color:var(--cream); font-family:var(--font-body); font-size:13.5px; cursor:pointer;
+  }
+  .dropdown-menu button:hover{background:rgba(240,228,208,.08);}
+  .dropdown-menu button.active{background:var(--mustard); color:var(--bg); font-weight:600;}
 
   /* ---------- List (gallery grid) ---------- */
   .list-wrap{max-width:980px; margin:0 auto; padding:18px 20px 80px;}
@@ -149,6 +161,11 @@
     border:1.4px solid var(--mustard-soft); background:var(--bg);
   }
   .status-corner.made{background:var(--tomato); border-color:var(--tomato);}
+  .video-corner{
+    position:absolute; bottom:10px; left:10px; width:20px; height:20px; border-radius:50%;
+    background:rgba(20,10,15,.65); color:var(--mustard-soft); display:flex; align-items:center; justify-content:center;
+  }
+  .video-corner svg{width:11px; height:11px;}
   .card-caption{margin-top:10px;}
   .card-title{
     font-family:var(--font-display); font-style:italic; font-weight:600; font-size:16px;
@@ -275,6 +292,7 @@
   .paste-row{display:flex; gap:8px; align-items:flex-start; margin-bottom:12px;}
   .paste-row textarea{flex:1; min-height:64px;}
   .ingredient-row{border:1px solid var(--line-on-dark); border-radius:10px; padding:10px; margin-bottom:8px;}
+  .ingredient-row.is-spice{opacity:.55;}
   .ingredient-row-line1{display:grid; grid-template-columns:64px 84px 1fr 30px; gap:6px; margin-bottom:6px;}
   .ingredient-row-line2{display:flex; align-items:center; gap:8px; flex-wrap:wrap; font-size:12.5px;}
   .ingredient-row select, .ingredient-row input{
@@ -297,7 +315,13 @@
   .mini-pantry-form input, .mini-pantry-form select{font-size:12.5px; padding:6px 7px;}
   .totals-line{font-family:var(--font-mono); font-size:12.5px; color:var(--mustard-soft); margin:6px 0 16px;}
   .pantry-row{border:1px solid var(--line-on-dark); border-radius:10px; padding:10px; margin-bottom:8px;}
-  .pantry-row-line1{display:grid; grid-template-columns:1fr 1fr 28px; gap:8px; margin-bottom:6px;}
+  .pantry-row.is-spice{opacity:.6;}
+  .pantry-row-line1{display:grid; grid-template-columns:1fr 1fr 62px 28px; gap:8px; margin-bottom:6px; align-items:center;}
+  .spice-toggle{
+    display:flex; align-items:center; gap:5px; font-family:var(--font-mono); font-size:11px;
+    color:var(--cream-soft); white-space:nowrap;
+  }
+  .spice-toggle input{width:auto;}
   .pantry-row-line2{display:grid; grid-template-columns:90px 1fr 1fr 1fr 1fr; gap:6px;}
   .pantry-row input, .pantry-row select{
     background:var(--bg-soft); border:1px solid var(--line-on-dark); border-radius:8px;
@@ -352,11 +376,19 @@
       <button data-val="want">Want to try</button>
       <button data-val="made">Made it</button>
     </div>
-    <div class="tag-chips" id="tag-chips"></div>
-  </div>
-  <div class="filter-row">
-    <div class="tag-chips" id="carb-chips"></div>
-    <div class="tag-chips" id="protein-chips"></div>
+    <div class="dropdown-filter">
+      <button type="button" class="btn small dropdown-toggle" id="tags-dropdown-btn">Tags ▾</button>
+      <div class="dropdown-menu" id="tags-dropdown-menu"></div>
+    </div>
+    <div class="dropdown-filter">
+      <button type="button" class="btn small dropdown-toggle" id="carb-dropdown-btn">Carb ▾</button>
+      <div class="dropdown-menu" id="carb-dropdown-menu"></div>
+    </div>
+    <div class="dropdown-filter">
+      <button type="button" class="btn small dropdown-toggle" id="protein-dropdown-btn">Protein ▾</button>
+      <div class="dropdown-menu" id="protein-dropdown-menu"></div>
+    </div>
+    <button class="btn small" id="btn-clear-filters" style="display:none;">Clear filters</button>
     <button class="btn small" id="btn-randomizer" style="margin-left:auto;">🎲 Surprise me</button>
   </div>
 </div>
@@ -410,13 +442,14 @@
       <p class="field-hint" style="margin-bottom:16px;">
         Cost, calories, and protein here get matched automatically against ingredients as you add them to recipes —
         all <em>per unit</em> (per gram, per ml, or per each). A density is only needed if a recipe might give this
-        ingredient in the "other" measurement type (e.g. priced per ml, but a recipe calls for grams). Cost is left
-        at 0 by default — fill in your own, since prices vary by store and change over time; kcal/protein for the
-        starter list below are standard raw/as-purchased values.
+        ingredient in the "other" measurement type (e.g. priced per ml, but a recipe calls for grams). Items you add
+        yourself default to £0 cost — fill in your own. The "Load common ingredients" list below comes pre-priced
+        from mainstream UK supermarket rates (researched, not live — edit anything to match what you actually pay).
       </p>
       <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px;">
         <button class="btn small" id="btn-pantry-add-row" type="button">+ Add pantry item</button>
         <button class="btn small" id="btn-pantry-load-common" type="button">Load common ingredients</button>
+        <button class="btn small" id="btn-pantry-resync-prices" type="button">Resync prices</button>
       </div>
       <div id="pantry-list"></div>
     </div>
@@ -438,7 +471,8 @@
     <div class="panel-body" id="shopping-body">
       <p class="field-hint" style="margin-bottom:12px;">
         Pick recipes to combine into one list. The same ingredient across recipes merges into a single line
-        instead of listing twice.
+        instead of listing twice. A tick means "need to buy" — spices/herbs start unticked since you likely
+        already have them, everything else starts ticked. Untick anything you're already stocked on.
       </p>
       <div id="shopping-recipe-picker"></div>
       <div class="panel-subheader" id="shopping-list-header" style="display:none;">List</div>
@@ -585,6 +619,8 @@ function normalizeWords(str){
     .filter(w=>w && !PREP_STOPWORDS.has(w));
 }
 
+const MATCH_CONFIDENCE_FLOOR = 0.5; // auto-matches below this score are treated as no match — too weak to trust silently
+
 function matchIngredientToPantry(name, pantryList){
   const nameWords = normalizeWords(name);
   if(!nameWords.length || !pantryList.length) return { pantryId:null, score:0 };
@@ -600,6 +636,7 @@ function matchIngredientToPantry(name, pantryList){
     });
   });
   if(!best || bestScore === 0) return { pantryId:null, score:0 };
+  if(bestScore < MATCH_CONFIDENCE_FLOOR) return { pantryId:null, score:bestScore }; // too weak to auto-apply — shows as "no match" rather than a shaky guess
   return { pantryId: best.id, score: bestScore };
 }
 
@@ -1015,6 +1052,10 @@ async function loadDetail(fileId){
   return await res.json();
 }
 
+function hasVideoSource(sources){
+  return (sources||[]).some(s => /(?:youtube\.com|youtu\.be|tiktok\.com)/i.test(String(s)));
+}
+
 function slimForSummary(d){
   return {
     id: d.id,
@@ -1027,6 +1068,7 @@ function slimForSummary(d){
     servings: d.servings,
     addedBy: d.addedBy,
     thumbFileId: (d.photos && d.photos[0]) ? d.photos[0].fileId : null,
+    hasVideo: hasVideoSource(d.sources),
     updatedAt: d.updatedAt,
   };
 }
@@ -1117,30 +1159,33 @@ function allTags(){
   return Array.from(set).sort((a,b)=>a.localeCompare(b));
 }
 
-function renderTagChips(){
-  const wrap = document.getElementById('tag-chips');
-  const tags = allTags();
-  wrap.innerHTML = tags.map(t =>
-    `<button class="tag-chip${activeTag===t?' active':''}" data-tag="${escapeHtml(t)}">${escapeHtml(t)}</button>`
-  ).join('');
-  wrap.querySelectorAll('.tag-chip').forEach(btn=>{
-    btn.onclick = ()=>{
-      activeTag = activeTag === btn.dataset.tag ? null : btn.dataset.tag;
+function renderDropdownFilter(menuId, btnId, labelPrefix, options, activeVal, onPick){
+  const menu = document.getElementById(menuId);
+  const btn = document.getElementById(btnId);
+  menu.innerHTML = options.length
+    ? options.map(o => `<button type="button" class="${activeVal===o?'active':''}" data-val="${escapeHtml(o)}">${escapeHtml(o)}</button>`).join('')
+    : `<button type="button" disabled style="opacity:.5; cursor:default;">None yet</button>`;
+  btn.textContent = (activeVal ? `${labelPrefix}: ${activeVal}` : labelPrefix) + ' ▾';
+  btn.classList.toggle('active-filter', !!activeVal);
+  menu.querySelectorAll('button[data-val]').forEach(optBtn=>{
+    optBtn.onclick = (e)=>{
+      e.stopPropagation();
+      const val = optBtn.dataset.val;
+      onPick(activeVal === val ? null : val);
+      closeAllDropdowns();
       renderList();
     };
   });
 }
 
-// Unlike tag chips (built from whatever tags are actually in use), carb/protein
-// options are a fixed set — always shown in full regardless of what's saved yet.
-function renderFixedChips(wrapId, options, activeVal, onPick){
-  const wrap = document.getElementById(wrapId);
-  wrap.innerHTML = options.map(o =>
-    `<button class="tag-chip${activeVal===o?' active':''}" data-val="${escapeHtml(o)}">${escapeHtml(o)}</button>`
-  ).join('');
-  wrap.querySelectorAll('.tag-chip').forEach(btn=>{
-    btn.onclick = ()=>{ onPick(activeVal === btn.dataset.val ? null : btn.dataset.val); renderList(); };
-  });
+function closeAllDropdowns(){
+  document.querySelectorAll('.dropdown-menu').forEach(m=>m.classList.remove('open'));
+}
+
+function updateClearFiltersVisibility(){
+  const btn = document.getElementById('btn-clear-filters');
+  const anyActive = activeTag || activeCarb || activeProtein || statusFilter !== 'all' || searchQuery;
+  btn.style.display = anyActive ? 'inline-flex' : 'none';
 }
 
 function filteredRecipes(){
@@ -1158,9 +1203,10 @@ function filteredRecipes(){
 }
 
 function renderList(){
-  renderTagChips();
-  renderFixedChips('carb-chips', MAIN_CARB_OPTIONS, activeCarb, v=>{ activeCarb = v; });
-  renderFixedChips('protein-chips', MAIN_PROTEIN_OPTIONS, activeProtein, v=>{ activeProtein = v; });
+  renderDropdownFilter('tags-dropdown-menu', 'tags-dropdown-btn', 'Tags', allTags(), activeTag, v=>{ activeTag = v; });
+  renderDropdownFilter('carb-dropdown-menu', 'carb-dropdown-btn', 'Carb', MAIN_CARB_OPTIONS, activeCarb, v=>{ activeCarb = v; });
+  renderDropdownFilter('protein-dropdown-menu', 'protein-dropdown-btn', 'Protein', MAIN_PROTEIN_OPTIONS, activeProtein, v=>{ activeProtein = v; });
+  updateClearFiltersVisibility();
   const listEl = document.getElementById('recipe-list');
   const emptyEl = document.getElementById('empty-state');
   const items = filteredRecipes();
@@ -1182,6 +1228,7 @@ function renderList(){
   emptyEl.style.display = 'none';
 
   const UTENSIL_GLYPH = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M7 2v8a2 2 0 0 0 2 2v10M7 2a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2M9 2a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2"/><path d="M17 2c-1.5 0-3 1.8-3 5s1 5 1 5v10"/></svg>`;
+  const PLAY_GLYPH = `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>`;
 
   listEl.innerHTML = items.map(r => {
     const metaBits = [r.status==='made' ? 'Made it' : 'Want to try'];
@@ -1194,6 +1241,7 @@ function renderList(){
             ? `<img class="thumb" data-src="${publicFileUrl(r.thumbFileId)}" alt="">`
             : `<div class="thumb-placeholder">${UTENSIL_GLYPH}</div>`}
           <span class="status-corner${r.status==='made'?' made':''}"></span>
+          ${r.hasVideo ? `<span class="video-corner" title="Has a video source">${PLAY_GLYPH}</span>` : ''}
         </div>
         <div class="card-caption">
           <p class="card-title">${escapeHtml(r.title || 'Untitled recipe')}</p>
@@ -1311,7 +1359,7 @@ function formatIngredientLine(row){
 function formatIngredientLineWithCost(row){
   let line = formatIngredientLine(row);
   if(row.cost != null){
-    const bits = [`$${row.cost.toFixed(2)}`];
+    const bits = [`£${row.cost.toFixed(2)}`];
     if(row.kcal != null) bits.push(Math.round(row.kcal) + ' kcal');
     if(row.protein != null) bits.push(Math.round(row.protein) + 'g protein');
     line += ` — ${bits.join(' · ')}`;
@@ -1331,7 +1379,7 @@ function ingredientTotals(ingredients){
 
 function totalsLineText(totals){
   if(!totals.priced) return '';
-  const parts = [`~$${totals.cost.toFixed(2)}`];
+  const parts = [`~£${totals.cost.toFixed(2)}`];
   if(totals.kcal) parts.push(Math.round(totals.kcal) + ' kcal');
   if(totals.protein) parts.push(Math.round(totals.protein) + 'g protein');
   return `${parts.join(' · ')} (${totals.priced} of ${totals.total} priced)`;
@@ -1503,8 +1551,10 @@ function renderIngredientRows(d){
       : row.status === 'auto' ? `match ${Math.round((row.matchScore||0)*100)}%`
       : 'no match';
     const costText = rowCostText(row);
+    const spiceMatch = pantry.find(p=>p.id===row.pantryId);
+    const isSpiceRow = !!(spiceMatch && spiceMatch.isSpice);
     return `
-      <div class="ingredient-row" data-idx="${idx}">
+      <div class="ingredient-row${isSpiceRow?' is-spice':''}" data-idx="${idx}">
         <div class="ingredient-row-line1">
           <input type="text" class="ing-qty" value="${escapeHtml(row.quantity)}" placeholder="qty">
           <select class="ing-unit">${unitSelectHtml(row.unit)}</select>
@@ -1551,7 +1601,7 @@ function renderIngredientRows(d){
 
 function rowCostText(row){
   if(row.cost == null) return '';
-  const parts = [`$${row.cost.toFixed(2)}`];
+  const parts = [`£${row.cost.toFixed(2)}`];
   if(row.kcal != null) parts.push(Math.round(row.kcal) + ' kcal');
   if(row.protein != null) parts.push(Math.round(row.protein) + 'g protein');
   return parts.join(' · ');
@@ -1581,7 +1631,7 @@ function perServingText(d){
   if(!servings || servings <= 0) return '';
   const t = ingredientTotals(d.ingredients);
   if(!t.priced) return '';
-  const parts = [`~$${(t.cost/servings).toFixed(2)}/serving`];
+  const parts = [`~£${(t.cost/servings).toFixed(2)}/serving`];
   if(t.kcal) parts.push(Math.round(t.kcal/servings) + ' kcal');
   if(t.protein) parts.push(Math.round(t.protein/servings) + 'g protein');
   return parts.join(' · ');
@@ -1603,6 +1653,7 @@ function openMiniPantryForm(rowEl, row, d){
   const prefillUnit = sug && ['g','ml','each'].includes(sug.unit) ? sug.unit : 'g';
   const prefillKcal = sug && sug.kcalPerUnit != null ? sug.kcalPerUnit : '';
   const prefillProtein = sug && sug.proteinPerUnit != null ? sug.proteinPerUnit : '';
+  const prefillSpice = !!(sug && sug.isSpice);
   slot.innerHTML = `
     ${sug ? `<div class="field-hint" style="margin-bottom:6px;">Pre-filled from the import — check it over before saving.</div>` : ''}
     <div class="mini-pantry-form">
@@ -1616,7 +1667,8 @@ function openMiniPantryForm(rowEl, row, d){
       <input type="text" class="mp-kcal" placeholder="kcal/unit" value="${prefillKcal}">
       <input type="text" class="mp-protein" placeholder="protein g/unit" value="${prefillProtein}">
     </div>
-    <button type="button" class="btn small" style="margin-top:6px;" id="btn-mp-save-${row.id}">Save to pantry</button>
+    <label class="spice-toggle" style="margin-top:6px; display:inline-flex;"><input type="checkbox" class="mp-spice" ${prefillSpice?'checked':''}> Spice/herb (dims in edit mode)</label>
+    <button type="button" class="btn small" style="margin-top:6px; margin-left:10px;" id="btn-mp-save-${row.id}">Save to pantry</button>
   `;
   slot.querySelector(`#btn-mp-save-${row.id}`).onclick = async ()=>{
     const name = slot.querySelector('.mp-name').value.trim();
@@ -1624,9 +1676,10 @@ function openMiniPantryForm(rowEl, row, d){
     const costPerUnit = parseFloat(slot.querySelector('.mp-cost').value) || 0;
     const kcalPerUnit = parseFloat(slot.querySelector('.mp-kcal').value) || 0;
     const proteinPerUnit = parseFloat(slot.querySelector('.mp-protein').value) || 0;
+    const isSpice = slot.querySelector('.mp-spice').checked;
     if(!name){ alert('Give the pantry item a name.'); return; }
     const aliases = sug && Array.isArray(sug.aliases) ? sug.aliases : [];
-    const item = { id: genId(), name, aliases, unit, costPerUnit, kcalPerUnit, proteinPerUnit, density: null };
+    const item = { id: genId(), name, aliases, unit, costPerUnit, kcalPerUnit, proteinPerUnit, density: null, isSpice };
     pantry.push(item);
     try{
       await savePantry();
@@ -1734,67 +1787,116 @@ document.getElementById('btn-delete').onclick = async ()=>{
 // so they're safe to prefill. Cost is left at 0 — it varies by store, region,
 // and time, so there's no honest way to bake it in; the person fills that in themselves.
 const STARTER_PANTRY = [
-  { name:'Pasta', aliases:['spaghetti','penne','farfalle','fusilli'], unit:'g', kcalPerUnit:3.71, proteinPerUnit:0.13, density:null },
-  { name:'White rice', aliases:['rice'], unit:'g', kcalPerUnit:3.65, proteinPerUnit:0.071, density:null },
-  { name:'Potato', aliases:['potatoes'], unit:'g', kcalPerUnit:0.77, proteinPerUnit:0.02, density:null },
-  { name:'Sweet potato', aliases:['sweet potatoes'], unit:'g', kcalPerUnit:0.86, proteinPerUnit:0.016, density:null },
-  { name:'All-purpose flour', aliases:['plain flour','flour'], unit:'g', kcalPerUnit:3.64, proteinPerUnit:0.10, density:0.53 },
-  { name:'Bread', aliases:['white bread','loaf'], unit:'g', kcalPerUnit:2.65, proteinPerUnit:0.09, density:null },
-  { name:'Rolled oats', aliases:['oats','porridge oats'], unit:'g', kcalPerUnit:3.89, proteinPerUnit:0.169, density:0.34 },
-  { name:'Quinoa', aliases:[], unit:'g', kcalPerUnit:3.68, proteinPerUnit:0.141, density:null },
-  { name:'Couscous', aliases:[], unit:'g', kcalPerUnit:3.76, proteinPerUnit:0.128, density:null },
-  { name:'Chicken breast', aliases:['chicken breasts','skinless chicken breast'], unit:'g', kcalPerUnit:1.20, proteinPerUnit:0.225, density:null },
-  { name:'Chicken thigh', aliases:['chicken thighs'], unit:'g', kcalPerUnit:1.43, proteinPerUnit:0.179, density:null },
-  { name:'Beef mince', aliases:['ground beef','minced beef'], unit:'g', kcalPerUnit:2.54, proteinPerUnit:0.17, density:null },
-  { name:'Beef steak', aliases:['sirloin steak','beef sirloin'], unit:'g', kcalPerUnit:1.83, proteinPerUnit:0.21, density:null },
-  { name:'Pork loin', aliases:['pork chop','pork'], unit:'g', kcalPerUnit:1.43, proteinPerUnit:0.21, density:null },
-  { name:'Bacon', aliases:['streaky bacon'], unit:'g', kcalPerUnit:5.41, proteinPerUnit:0.12, density:null },
-  { name:'Salmon', aliases:['salmon fillet'], unit:'g', kcalPerUnit:2.08, proteinPerUnit:0.20, density:null },
-  { name:'Cod', aliases:['cod fillet','white fish'], unit:'g', kcalPerUnit:0.82, proteinPerUnit:0.18, density:null },
-  { name:'Prawns', aliases:['shrimp'], unit:'g', kcalPerUnit:0.85, proteinPerUnit:0.20, density:null },
-  { name:'Tuna (canned, in water)', aliases:['canned tuna','tuna'], unit:'g', kcalPerUnit:1.16, proteinPerUnit:0.26, density:null },
-  { name:'Egg', aliases:['eggs','large egg'], unit:'each', kcalPerUnit:70, proteinPerUnit:6, density:null },
-  { name:'Tofu', aliases:['firm tofu'], unit:'g', kcalPerUnit:1.44, proteinPerUnit:0.15, density:null },
-  { name:'Italian sausage', aliases:['sausage','sausages'], unit:'g', kcalPerUnit:3.00, proteinPerUnit:0.13, density:null },
-  { name:'Milk', aliases:['whole milk'], unit:'ml', kcalPerUnit:0.61, proteinPerUnit:0.032, density:null },
-  { name:'Semi-skimmed milk', aliases:['skimmed milk','2% milk'], unit:'ml', kcalPerUnit:0.46, proteinPerUnit:0.034, density:null },
-  { name:'Butter', aliases:[], unit:'g', kcalPerUnit:7.17, proteinPerUnit:0.009, density:0.96 },
-  { name:'Cheddar cheese', aliases:['cheddar'], unit:'g', kcalPerUnit:4.02, proteinPerUnit:0.25, density:null },
-  { name:'Parmesan', aliases:['parmesan cheese','grated parmesan'], unit:'g', kcalPerUnit:4.31, proteinPerUnit:0.38, density:null },
-  { name:'Greek yogurt', aliases:['yogurt'], unit:'g', kcalPerUnit:0.59, proteinPerUnit:0.10, density:null },
-  { name:'Heavy cream', aliases:['double cream','whipping cream'], unit:'ml', kcalPerUnit:3.40, proteinPerUnit:0.021, density:1.0 },
-  { name:'Cream cheese', aliases:[], unit:'g', kcalPerUnit:3.42, proteinPerUnit:0.06, density:null },
-  { name:'Mozzarella', aliases:[], unit:'g', kcalPerUnit:2.80, proteinPerUnit:0.22, density:null },
-  { name:'Onion', aliases:['onions'], unit:'each', kcalPerUnit:60, proteinPerUnit:1.65, density:null },
-  { name:'Garlic', aliases:['garlic clove','cloves garlic'], unit:'each', kcalPerUnit:4.5, proteinPerUnit:0.19, density:null },
-  { name:'Tomato', aliases:['tomatoes'], unit:'g', kcalPerUnit:0.18, proteinPerUnit:0.009, density:null },
-  { name:'Carrot', aliases:['carrots'], unit:'g', kcalPerUnit:0.41, proteinPerUnit:0.009, density:null },
-  { name:'Bell pepper', aliases:['pepper','capsicum'], unit:'g', kcalPerUnit:0.31, proteinPerUnit:0.01, density:null },
-  { name:'Broccoli', aliases:[], unit:'g', kcalPerUnit:0.34, proteinPerUnit:0.028, density:null },
-  { name:'Spinach', aliases:['baby spinach'], unit:'g', kcalPerUnit:0.23, proteinPerUnit:0.029, density:null },
-  { name:'Mushroom', aliases:['mushrooms','button mushroom'], unit:'g', kcalPerUnit:0.22, proteinPerUnit:0.031, density:null },
-  { name:'Courgette', aliases:['zucchini'], unit:'g', kcalPerUnit:0.17, proteinPerUnit:0.012, density:null },
-  { name:'Cucumber', aliases:[], unit:'g', kcalPerUnit:0.15, proteinPerUnit:0.007, density:null },
-  { name:'Lettuce', aliases:[], unit:'g', kcalPerUnit:0.15, proteinPerUnit:0.014, density:null },
-  { name:'Sweetcorn', aliases:['corn'], unit:'g', kcalPerUnit:0.86, proteinPerUnit:0.033, density:null },
-  { name:'Peas', aliases:['frozen peas'], unit:'g', kcalPerUnit:0.81, proteinPerUnit:0.054, density:null },
-  { name:'Cabbage', aliases:[], unit:'g', kcalPerUnit:0.25, proteinPerUnit:0.013, density:null },
-  { name:'Chickpeas', aliases:['canned chickpeas'], unit:'g', kcalPerUnit:1.39, proteinPerUnit:0.073, density:null },
-  { name:'Black beans', aliases:[], unit:'g', kcalPerUnit:1.32, proteinPerUnit:0.089, density:null },
-  { name:'Kidney beans', aliases:[], unit:'g', kcalPerUnit:1.27, proteinPerUnit:0.087, density:null },
-  { name:'Lentils', aliases:['red lentils','dried lentils'], unit:'g', kcalPerUnit:3.53, proteinPerUnit:0.25, density:null },
-  { name:'Olive oil', aliases:[], unit:'ml', kcalPerUnit:8.84, proteinPerUnit:0, density:0.92 },
-  { name:'Vegetable oil', aliases:[], unit:'ml', kcalPerUnit:8.84, proteinPerUnit:0, density:0.92 },
-  { name:'Mayonnaise', aliases:[], unit:'g', kcalPerUnit:6.80, proteinPerUnit:0.01, density:null },
-  { name:'Soy sauce', aliases:[], unit:'ml', kcalPerUnit:0.53, proteinPerUnit:0.08, density:null },
-  { name:'Honey', aliases:[], unit:'g', kcalPerUnit:3.04, proteinPerUnit:0.003, density:1.42 },
-  { name:'Sugar', aliases:['white sugar','granulated sugar'], unit:'g', kcalPerUnit:3.87, proteinPerUnit:0, density:0.85 },
-  { name:'Brown sugar', aliases:[], unit:'g', kcalPerUnit:3.80, proteinPerUnit:0, density:0.9 },
-  { name:'Almonds', aliases:[], unit:'g', kcalPerUnit:5.79, proteinPerUnit:0.21, density:null },
-  { name:'Peanut butter', aliases:[], unit:'g', kcalPerUnit:5.88, proteinPerUnit:0.25, density:null },
-  { name:'Lemon', aliases:[], unit:'each', kcalPerUnit:17, proteinPerUnit:0.6, density:null },
-  { name:'Lime', aliases:[], unit:'each', kcalPerUnit:13, proteinPerUnit:0.3, density:null },
-  { name:'Tortilla wrap', aliases:['tortilla','wrap'], unit:'each', kcalPerUnit:140, proteinPerUnit:4, density:null },
+  { name:'Pasta', aliases:['spaghetti','penne','farfalle','fusilli'], unit:'g', kcalPerUnit:3.71, proteinPerUnit:0.13, costPerUnit:0.0012, density:null, isSpice:false },
+  { name:'White rice', aliases:['rice'], unit:'g', kcalPerUnit:3.65, proteinPerUnit:0.071, costPerUnit:0.0012, density:null, isSpice:false },
+  { name:'Potato', aliases:['potatoes'], unit:'g', kcalPerUnit:0.77, proteinPerUnit:0.02, costPerUnit:0.001, density:null, isSpice:false },
+  { name:'Sweet potato', aliases:['sweet potatoes'], unit:'g', kcalPerUnit:0.86, proteinPerUnit:0.016, costPerUnit:0.0017, density:null, isSpice:false },
+  { name:'All-purpose flour', aliases:['plain flour','flour'], unit:'g', kcalPerUnit:3.64, proteinPerUnit:0.10, costPerUnit:0.0009, density:0.53, isSpice:false },
+  { name:'Bread', aliases:['white bread','loaf'], unit:'g', kcalPerUnit:2.65, proteinPerUnit:0.09, costPerUnit:0.002, density:null, isSpice:false },
+  { name:'Rolled oats', aliases:['oats','porridge oats'], unit:'g', kcalPerUnit:3.89, proteinPerUnit:0.169, costPerUnit:0.0015, density:0.34, isSpice:false },
+  { name:'Quinoa', aliases:[], unit:'g', kcalPerUnit:3.68, proteinPerUnit:0.141, costPerUnit:0.006, density:null, isSpice:false },
+  { name:'Couscous', aliases:[], unit:'g', kcalPerUnit:3.76, proteinPerUnit:0.128, costPerUnit:0.0025, density:null, isSpice:false },
+  { name:'Chicken breast', aliases:['chicken breasts','skinless chicken breast'], unit:'g', kcalPerUnit:1.20, proteinPerUnit:0.225, costPerUnit:0.007, density:null, isSpice:false },
+  { name:'Chicken thigh', aliases:['chicken thighs'], unit:'g', kcalPerUnit:1.43, proteinPerUnit:0.179, costPerUnit:0.007, density:null, isSpice:false },
+  { name:'Beef mince', aliases:['ground beef','minced beef'], unit:'g', kcalPerUnit:2.54, proteinPerUnit:0.17, costPerUnit:0.0075, density:null, isSpice:false },
+  { name:'Beef steak', aliases:['sirloin steak','beef sirloin'], unit:'g', kcalPerUnit:1.83, proteinPerUnit:0.21, costPerUnit:0.028, density:null, isSpice:false },
+  { name:'Pork loin', aliases:['pork chop','pork'], unit:'g', kcalPerUnit:1.43, proteinPerUnit:0.21, costPerUnit:0.01, density:null, isSpice:false },
+  { name:'Bacon', aliases:['streaky bacon'], unit:'g', kcalPerUnit:5.41, proteinPerUnit:0.12, costPerUnit:0.011, density:null, isSpice:false },
+  { name:'Salmon', aliases:['salmon fillet'], unit:'g', kcalPerUnit:2.08, proteinPerUnit:0.20, costPerUnit:0.014, density:null, isSpice:false },
+  { name:'Cod', aliases:['cod fillet','white fish'], unit:'g', kcalPerUnit:0.82, proteinPerUnit:0.18, costPerUnit:0.022, density:null, isSpice:false },
+  { name:'Prawns', aliases:['shrimp'], unit:'g', kcalPerUnit:0.85, proteinPerUnit:0.20, costPerUnit:0.014, density:null, isSpice:false },
+  { name:'Tuna (canned, in water)', aliases:['canned tuna','tuna'], unit:'g', kcalPerUnit:1.16, proteinPerUnit:0.26, costPerUnit:0.009, density:null, isSpice:false },
+  { name:'Egg', aliases:['eggs','large egg'], unit:'each', kcalPerUnit:70, proteinPerUnit:6, costPerUnit:0.28, density:null, isSpice:false },
+  { name:'Tofu', aliases:['firm tofu'], unit:'g', kcalPerUnit:1.44, proteinPerUnit:0.15, costPerUnit:0.006, density:null, isSpice:false },
+  { name:'Italian sausage', aliases:['sausage','sausages'], unit:'g', kcalPerUnit:3.00, proteinPerUnit:0.13, costPerUnit:0.007, density:null, isSpice:false },
+  { name:'Milk', aliases:['whole milk'], unit:'ml', kcalPerUnit:0.61, proteinPerUnit:0.032, costPerUnit:0.0005, density:null, isSpice:false },
+  { name:'Semi-skimmed milk', aliases:['skimmed milk','2% milk'], unit:'ml', kcalPerUnit:0.46, proteinPerUnit:0.034, costPerUnit:0.0005, density:null, isSpice:false },
+  { name:'Butter', aliases:[], unit:'g', kcalPerUnit:7.17, proteinPerUnit:0.009, costPerUnit:0.0055, density:0.96, isSpice:false },
+  { name:'Cheddar cheese', aliases:['cheddar'], unit:'g', kcalPerUnit:4.02, proteinPerUnit:0.25, costPerUnit:0.009, density:null, isSpice:false },
+  { name:'Parmesan', aliases:['parmesan cheese','grated parmesan'], unit:'g', kcalPerUnit:4.31, proteinPerUnit:0.38, costPerUnit:0.028, density:null, isSpice:false },
+  { name:'Greek yogurt', aliases:['yogurt'], unit:'g', kcalPerUnit:0.59, proteinPerUnit:0.10, costPerUnit:0.004, density:null, isSpice:false },
+  { name:'Heavy cream', aliases:['double cream','whipping cream'], unit:'ml', kcalPerUnit:3.40, proteinPerUnit:0.021, costPerUnit:0.006, density:1.0, isSpice:false },
+  { name:'Cream cheese', aliases:[], unit:'g', kcalPerUnit:3.42, proteinPerUnit:0.06, costPerUnit:0.006, density:null, isSpice:false },
+  { name:'Mozzarella', aliases:[], unit:'g', kcalPerUnit:2.80, proteinPerUnit:0.22, costPerUnit:0.009, density:null, isSpice:false },
+  { name:'Onion', aliases:['onions'], unit:'each', kcalPerUnit:60, proteinPerUnit:1.65, costPerUnit:0.3, density:null, isSpice:false },
+  { name:'Garlic', aliases:['garlic clove','cloves garlic'], unit:'each', kcalPerUnit:4.5, proteinPerUnit:0.19, costPerUnit:0.02, density:null, isSpice:false },
+  { name:'Tomato', aliases:['tomatoes'], unit:'g', kcalPerUnit:0.18, proteinPerUnit:0.009, costPerUnit:0.0025, density:null, isSpice:false },
+  { name:'Carrot', aliases:['carrots'], unit:'g', kcalPerUnit:0.41, proteinPerUnit:0.009, costPerUnit:0.001, density:null, isSpice:false },
+  { name:'Bell pepper', aliases:['pepper','capsicum'], unit:'g', kcalPerUnit:0.31, proteinPerUnit:0.01, costPerUnit:0.0035, density:null, isSpice:false },
+  { name:'Broccoli', aliases:[], unit:'g', kcalPerUnit:0.34, proteinPerUnit:0.028, costPerUnit:0.0025, density:null, isSpice:false },
+  { name:'Spinach', aliases:['baby spinach'], unit:'g', kcalPerUnit:0.23, proteinPerUnit:0.029, costPerUnit:0.007, density:null, isSpice:false },
+  { name:'Mushroom', aliases:['mushrooms','button mushroom'], unit:'g', kcalPerUnit:0.22, proteinPerUnit:0.031, costPerUnit:0.004, density:null, isSpice:false },
+  { name:'Courgette', aliases:['zucchini'], unit:'g', kcalPerUnit:0.17, proteinPerUnit:0.012, costPerUnit:0.003, density:null, isSpice:false },
+  { name:'Cucumber', aliases:[], unit:'g', kcalPerUnit:0.15, proteinPerUnit:0.007, costPerUnit:0.002, density:null, isSpice:false },
+  { name:'Lettuce', aliases:[], unit:'g', kcalPerUnit:0.15, proteinPerUnit:0.014, costPerUnit:0.002, density:null, isSpice:false },
+  { name:'Sweetcorn', aliases:['corn'], unit:'g', kcalPerUnit:0.86, proteinPerUnit:0.033, costPerUnit:0.002, density:null, isSpice:false },
+  { name:'Peas', aliases:['frozen peas'], unit:'g', kcalPerUnit:0.81, proteinPerUnit:0.054, costPerUnit:0.0015, density:null, isSpice:false },
+  { name:'Cabbage', aliases:[], unit:'g', kcalPerUnit:0.25, proteinPerUnit:0.013, costPerUnit:0.001, density:null, isSpice:false },
+  { name:'Chickpeas', aliases:['canned chickpeas'], unit:'g', kcalPerUnit:1.39, proteinPerUnit:0.073, costPerUnit:0.0035, density:null, isSpice:false },
+  { name:'Black beans', aliases:[], unit:'g', kcalPerUnit:1.32, proteinPerUnit:0.089, costPerUnit:0.004, density:null, isSpice:false },
+  { name:'Kidney beans', aliases:[], unit:'g', kcalPerUnit:1.27, proteinPerUnit:0.087, costPerUnit:0.0035, density:null, isSpice:false },
+  { name:'Lentils', aliases:['red lentils','dried lentils'], unit:'g', kcalPerUnit:3.53, proteinPerUnit:0.25, costPerUnit:0.0025, density:null, isSpice:false },
+  { name:'Olive oil', aliases:[], unit:'ml', kcalPerUnit:8.84, proteinPerUnit:0, costPerUnit:0.009, density:0.92, isSpice:false },
+  { name:'Vegetable oil', aliases:[], unit:'ml', kcalPerUnit:8.84, proteinPerUnit:0, costPerUnit:0.003, density:0.92, isSpice:false },
+  { name:'Mayonnaise', aliases:[], unit:'g', kcalPerUnit:6.80, proteinPerUnit:0.01, costPerUnit:0.005, density:null, isSpice:false },
+  { name:'Soy sauce', aliases:[], unit:'ml', kcalPerUnit:0.53, proteinPerUnit:0.08, costPerUnit:0.004, density:null, isSpice:false },
+  { name:'Honey', aliases:[], unit:'g', kcalPerUnit:3.04, proteinPerUnit:0.003, costPerUnit:0.007, density:1.42, isSpice:false },
+  { name:'Sugar', aliases:['white sugar','granulated sugar'], unit:'g', kcalPerUnit:3.87, proteinPerUnit:0, costPerUnit:0.0011, density:0.85, isSpice:false },
+  { name:'Brown sugar', aliases:[], unit:'g', kcalPerUnit:3.80, proteinPerUnit:0, costPerUnit:0.0013, density:0.9, isSpice:false },
+  { name:'Almonds', aliases:[], unit:'g', kcalPerUnit:5.79, proteinPerUnit:0.21, costPerUnit:0.007, density:null, isSpice:false },
+  { name:'Peanut butter', aliases:[], unit:'g', kcalPerUnit:5.88, proteinPerUnit:0.25, costPerUnit:0.004, density:null, isSpice:false },
+  { name:'Lemon', aliases:[], unit:'each', kcalPerUnit:17, proteinPerUnit:0.6, costPerUnit:0.35, density:null, isSpice:false },
+  { name:'Lime', aliases:[], unit:'each', kcalPerUnit:13, proteinPerUnit:0.3, costPerUnit:0.3, density:null, isSpice:false },
+  { name:'Tortilla wrap', aliases:['tortilla','wrap'], unit:'each', kcalPerUnit:140, proteinPerUnit:4, costPerUnit:0.18, density:null, isSpice:false },
+  { name:'Chicken stock', aliases:['chicken broth'], unit:'ml', kcalPerUnit:0.04, proteinPerUnit:0.005, costPerUnit:0.0012, density:null, isSpice:false },
+  { name:'Vegetable stock', aliases:['vegetable broth'], unit:'ml', kcalPerUnit:0.03, proteinPerUnit:0.003, costPerUnit:0.0012, density:null, isSpice:false },
+  { name:'Canned chopped tomatoes', aliases:['tinned tomatoes','canned tomatoes'], unit:'g', kcalPerUnit:0.18, proteinPerUnit:0.009, costPerUnit:0.0017, density:null, isSpice:false },
+  { name:'Tomato paste', aliases:['tomato puree'], unit:'g', kcalPerUnit:0.82, proteinPerUnit:0.043, costPerUnit:0.005, density:null, isSpice:false },
+  { name:'Egg noodles', aliases:['noodles'], unit:'g', kcalPerUnit:3.84, proteinPerUnit:0.14, costPerUnit:0.0025, density:null, isSpice:false },
+  { name:'White vinegar', aliases:['vinegar'], unit:'ml', kcalPerUnit:0.21, proteinPerUnit:0, costPerUnit:0.001, density:null, isSpice:false },
+  { name:'Dijon mustard', aliases:['mustard'], unit:'g', kcalPerUnit:0.66, proteinPerUnit:0.04, costPerUnit:0.005, density:null, isSpice:false },
+  { name:'Celery', aliases:[], unit:'g', kcalPerUnit:0.16, proteinPerUnit:0.007, costPerUnit:0.0018, density:null, isSpice:false },
+  { name:'Leek', aliases:['leeks'], unit:'g', kcalPerUnit:0.61, proteinPerUnit:0.015, costPerUnit:0.0025, density:null, isSpice:false },
+  { name:'Avocado', aliases:[], unit:'each', kcalPerUnit:240, proteinPerUnit:3, costPerUnit:0.85, density:null, isSpice:false },
+  { name:'Jalapeno', aliases:['jalapeno pepper','jalapenos'], unit:'each', kcalPerUnit:4, proteinPerUnit:0.13, costPerUnit:0.1, density:null, isSpice:false },
+  { name:'Feta cheese', aliases:['feta'], unit:'g', kcalPerUnit:2.64, proteinPerUnit:0.142, costPerUnit:0.012, density:null, isSpice:false },
+  { name:'Sour cream', aliases:[], unit:'g', kcalPerUnit:1.98, proteinPerUnit:0.021, costPerUnit:0.005, density:null, isSpice:false },
+  { name:'Cornflour', aliases:['cornstarch'], unit:'g', kcalPerUnit:3.81, proteinPerUnit:0.003, costPerUnit:0.0017, density:0.6, isSpice:false },
+  { name:'Brown rice', aliases:[], unit:'g', kcalPerUnit:3.70, proteinPerUnit:0.079, costPerUnit:0.0017, density:null, isSpice:false },
+  { name:'Turkey mince', aliases:['ground turkey','minced turkey'], unit:'g', kcalPerUnit:1.48, proteinPerUnit:0.20, costPerUnit:0.009, density:null, isSpice:false },
+  { name:'Chorizo', aliases:[], unit:'g', kcalPerUnit:4.55, proteinPerUnit:0.24, costPerUnit:0.02, density:null, isSpice:false },
+  { name:'Canned salmon', aliases:[], unit:'g', kcalPerUnit:1.42, proteinPerUnit:0.205, costPerUnit:0.02, density:null, isSpice:false },
+  { name:'Cannellini beans', aliases:['canned cannellini beans'], unit:'g', kcalPerUnit:1.18, proteinPerUnit:0.073, costPerUnit:0.004, density:null, isSpice:false },
+  { name:'Butter beans', aliases:['canned butter beans'], unit:'g', kcalPerUnit:0.92, proteinPerUnit:0.056, costPerUnit:0.004, density:null, isSpice:false },
+  { name:'Cashews', aliases:[], unit:'g', kcalPerUnit:5.53, proteinPerUnit:0.182, costPerUnit:0.01, density:null, isSpice:false },
+  { name:'Tahini', aliases:[], unit:'g', kcalPerUnit:5.95, proteinPerUnit:0.17, costPerUnit:0.01, density:null, isSpice:false },
+  { name:'Salt', aliases:['kosher salt','table salt','sea salt'], unit:'g', kcalPerUnit:0, proteinPerUnit:0, costPerUnit:0.001, density:null, isSpice:true },
+  { name:'Black pepper', aliases:['ground black pepper'], unit:'g', kcalPerUnit:2.51, proteinPerUnit:0.104, costPerUnit:0.03, density:null, isSpice:true },
+  { name:'Cumin', aliases:['ground cumin'], unit:'g', kcalPerUnit:3.75, proteinPerUnit:0.178, costPerUnit:0.03, density:null, isSpice:true },
+  { name:'Chili powder', aliases:[], unit:'g', kcalPerUnit:2.82, proteinPerUnit:0.135, costPerUnit:0.03, density:null, isSpice:true },
+  { name:'Smoked paprika', aliases:['paprika'], unit:'g', kcalPerUnit:2.82, proteinPerUnit:0.141, costPerUnit:0.035, density:null, isSpice:true },
+  { name:'Sweet paprika', aliases:['paprika'], unit:'g', kcalPerUnit:2.82, proteinPerUnit:0.141, costPerUnit:0.03, density:null, isSpice:true },
+  { name:'Cayenne pepper', aliases:['cayenne'], unit:'g', kcalPerUnit:3.18, proteinPerUnit:0.12, costPerUnit:0.035, density:null, isSpice:true },
+  { name:'Garlic powder', aliases:[], unit:'g', kcalPerUnit:3.31, proteinPerUnit:0.166, costPerUnit:0.03, density:null, isSpice:true },
+  { name:'Onion powder', aliases:[], unit:'g', kcalPerUnit:3.41, proteinPerUnit:0.104, costPerUnit:0.03, density:null, isSpice:true },
+  { name:'Dried oregano', aliases:['oregano','dominican oregano','mexican oregano'], unit:'g', kcalPerUnit:2.65, proteinPerUnit:0.09, costPerUnit:0.04, density:null, isSpice:true },
+  { name:'Dried basil', aliases:['basil'], unit:'g', kcalPerUnit:2.33, proteinPerUnit:0.23, costPerUnit:0.04, density:null, isSpice:true },
+  { name:'Dried thyme', aliases:['thyme'], unit:'g', kcalPerUnit:2.76, proteinPerUnit:0.091, costPerUnit:0.04, density:null, isSpice:true },
+  { name:'Cinnamon', aliases:['ground cinnamon'], unit:'g', kcalPerUnit:2.47, proteinPerUnit:0.04, costPerUnit:0.025, density:null, isSpice:true },
+  { name:'Nutmeg', aliases:['ground nutmeg'], unit:'g', kcalPerUnit:5.25, proteinPerUnit:0.058, costPerUnit:0.05, density:null, isSpice:true },
+  { name:'Bay leaves', aliases:['bay leaf'], unit:'g', kcalPerUnit:3.13, proteinPerUnit:0.076, costPerUnit:0.05, density:null, isSpice:true },
+  { name:'Red pepper flakes', aliases:['crushed red pepper','chili flakes'], unit:'g', kcalPerUnit:3.18, proteinPerUnit:0.12, costPerUnit:0.035, density:null, isSpice:true },
+  { name:'Ground coriander', aliases:['coriander seed'], unit:'g', kcalPerUnit:2.98, proteinPerUnit:0.124, costPerUnit:0.025, density:null, isSpice:true },
+  { name:'Turmeric', aliases:['ground turmeric'], unit:'g', kcalPerUnit:3.12, proteinPerUnit:0.097, costPerUnit:0.025, density:null, isSpice:true },
+  { name:'Ground ginger', aliases:[], unit:'g', kcalPerUnit:3.35, proteinPerUnit:0.09, costPerUnit:0.03, density:null, isSpice:true },
+  { name:'Curry powder', aliases:[], unit:'g', kcalPerUnit:3.25, proteinPerUnit:0.127, costPerUnit:0.025, density:null, isSpice:true },
+  { name:'Mustard powder', aliases:[], unit:'g', kcalPerUnit:5.08, proteinPerUnit:0.26, costPerUnit:0.03, density:null, isSpice:true },
+  { name:'Dried dill', aliases:['dill'], unit:'g', kcalPerUnit:2.53, proteinPerUnit:0.20, costPerUnit:0.05, density:null, isSpice:true },
+  { name:'Italian seasoning', aliases:[], unit:'g', kcalPerUnit:3.30, proteinPerUnit:0.11, costPerUnit:0.03, density:null, isSpice:true },
+  { name:'Cilantro', aliases:['coriander','fresh coriander','fresh cilantro'], unit:'g', kcalPerUnit:0.23, proteinPerUnit:0.021, costPerUnit:0.02, density:null, isSpice:true },
+  { name:'Parsley', aliases:['fresh parsley'], unit:'g', kcalPerUnit:0.36, proteinPerUnit:0.03, costPerUnit:0.02, density:null, isSpice:true },
+  { name:'Rosemary', aliases:['fresh rosemary'], unit:'g', kcalPerUnit:1.31, proteinPerUnit:0.033, costPerUnit:0.025, density:null, isSpice:true },
+  { name:'Mint', aliases:['fresh mint'], unit:'g', kcalPerUnit:0.44, proteinPerUnit:0.0375, costPerUnit:0.025, density:null, isSpice:true },
 ];
 
 /* ==================== Pantry panel ==================== */
@@ -1813,10 +1915,11 @@ document.getElementById('pantry-overlay').addEventListener('click', (e)=>{
 function renderPantryList(){
   const list = document.getElementById('pantry-list');
   list.innerHTML = pantry.map((p, idx)=> `
-    <div class="pantry-row" data-idx="${idx}">
+    <div class="pantry-row${p.isSpice?' is-spice':''}" data-idx="${idx}">
       <div class="pantry-row-line1">
         <input type="text" class="p-name" value="${escapeHtml(p.name)}" placeholder="Name">
         <input type="text" class="p-aliases" value="${escapeHtml((p.aliases||[]).join(', '))}" placeholder="aliases, comma separated">
+        <label class="spice-toggle"><input type="checkbox" class="p-spice" ${p.isSpice?'checked':''}> Spice</label>
         <button type="button" class="row-remove" title="Delete">&times;</button>
       </div>
       <div class="pantry-row-line2">
@@ -1838,6 +1941,7 @@ function renderPantryList(){
     const item = pantry[idx];
     rowEl.querySelector('.p-name').oninput = e=> item.name = e.target.value;
     rowEl.querySelector('.p-aliases').oninput = e=> item.aliases = tagsToArray(e.target.value);
+    rowEl.querySelector('.p-spice').onchange = e=> { item.isSpice = e.target.checked; rowEl.classList.toggle('is-spice', item.isSpice); };
     rowEl.querySelector('.p-unit').onchange = e=> item.unit = e.target.value;
     rowEl.querySelector('.p-cost').oninput = e=> item.costPerUnit = parseFloat(e.target.value) || 0;
     rowEl.querySelector('.p-kcal').oninput = e=> item.kcalPerUnit = parseFloat(e.target.value) || 0;
@@ -1852,7 +1956,7 @@ function renderPantryList(){
 }
 
 document.getElementById('btn-pantry-add-row').onclick = ()=>{
-  pantry.push({ id:genId(), name:'', aliases:[], unit:'g', costPerUnit:0, kcalPerUnit:0, proteinPerUnit:0, density:null });
+  pantry.push({ id:genId(), name:'', aliases:[], unit:'g', costPerUnit:0, kcalPerUnit:0, proteinPerUnit:0, density:null, isSpice:false });
   renderPantryList();
 };
 
@@ -1862,11 +1966,32 @@ document.getElementById('btn-pantry-load-common').onclick = ()=>{
   STARTER_PANTRY.forEach(item=>{
     if(existingNames.has(item.name.toLowerCase())) return; // skip duplicates already in the pantry
     pantry.push({ id:genId(), name:item.name, aliases:item.aliases.slice(), unit:item.unit,
-      costPerUnit:0, kcalPerUnit:item.kcalPerUnit, proteinPerUnit:item.proteinPerUnit, density:item.density });
+      costPerUnit:(item.costPerUnit!=null?item.costPerUnit:0), kcalPerUnit:item.kcalPerUnit, proteinPerUnit:item.proteinPerUnit, density:item.density, isSpice:!!item.isSpice });
     added++;
   });
   renderPantryList();
   showToast(added ? `Added ${added} ingredients — review, then Save pantry` : 'Already have all of these');
+};
+
+// Only updates items still sitting at the untouched £0 placeholder — never
+// overwrites a price you've actually entered yourself, whether that came from
+// the mini pantry-add form, manual editing, or a previous partial resync.
+document.getElementById('btn-pantry-resync-prices').onclick = ()=>{
+  const starterByName = {};
+  STARTER_PANTRY.forEach(item => { starterByName[item.name.toLowerCase()] = item; });
+  let updated = 0;
+  pantry.forEach(p=>{
+    if(p.costPerUnit) return; // has a real price already — leave it alone
+    const match = starterByName[(p.name||'').trim().toLowerCase()];
+    if(match && match.costPerUnit != null && match.costPerUnit > 0){
+      p.costPerUnit = match.costPerUnit;
+      updated++;
+    }
+  });
+  renderPantryList();
+  showToast(updated
+    ? `Updated ${updated} price${updated===1?'':'s'} — review, then Save pantry`
+    : 'Nothing to update — everything already has a price, or no name match found');
 };
 
 document.getElementById('btn-pantry-save').onclick = async ()=>{
@@ -1890,7 +2015,8 @@ document.getElementById('btn-pantry-save').onclick = async ()=>{
 /* ==================== Shopping list ==================== */
 let shoppingSelected = new Set();     // recipe ids
 let shoppingDetailCache = {};         // recipe id -> loaded detail (fetched lazily, cached for the session)
-let shoppingChecked = new Set();      // group keys checked off while shopping (ephemeral, not saved)
+let shoppingChecked = new Set();      // group keys currently marked "need to buy" (ephemeral, not saved)
+let shoppingKeysSeen = new Set();     // group keys that have already had their default applied — prevents re-defaulting after a manual toggle
 
 document.getElementById('btn-shopping').onclick = async ()=>{
   await loadPantry();
@@ -1969,20 +2095,32 @@ function buildShoppingGroups(){
             else { const g = toGrams(qty, row.unit); if(g != null && item.density) amount = g / item.density; }
           }
           const key = 'pantry:' + item.id;
-          if(!groups[key]) groups[key] = { key, label:item.name, unit:item.unit, amount:0, matched:true, pantryId:item.id, notes:[] };
+          if(!groups[key]) groups[key] = { key, label:item.name, unit:item.unit, amount:0, matched:true, pantryId:item.id, isSpice:!!item.isSpice, notes:[] };
           if(amount != null) groups[key].amount += amount;
           else groups[key].notes.push(formatIngredientLine(row));
           return;
         }
       }
       const key = 'text:' + row.name.toLowerCase().trim() + '|' + (row.unit||'');
-      if(!groups[key]) groups[key] = { key, label:row.name, unit:row.unit, amount:0, matched:false, notes:[] };
+      if(!groups[key]) groups[key] = { key, label:row.name, unit:row.unit, amount:0, matched:false, isSpice:false, notes:[] };
       const qty = parseQuantityString(row.quantity);
       if(qty != null) groups[key].amount += qty;
       else groups[key].notes.push(row.quantity || '(no amount given)');
     });
   });
   return Object.values(groups);
+}
+
+// Checked = "need to buy". Spice-matched items default unchecked (you probably
+// already have salt/pepper/cumin); everything else — real food, and anything
+// unmatched since we don't know what it is — defaults checked. Only applied
+// the first time a group is seen, so toggling by hand always sticks.
+function applyShoppingDefaults(groups){
+  groups.forEach(g=>{
+    if(shoppingKeysSeen.has(g.key)) return;
+    shoppingKeysSeen.add(g.key);
+    if(!g.isSpice) shoppingChecked.add(g.key);
+  });
 }
 
 function renderShoppingListOutput(){
@@ -1994,6 +2132,7 @@ function renderShoppingListOutput(){
     return;
   }
   const groups = buildShoppingGroups().sort((a,b)=>a.label.localeCompare(b.label));
+  applyShoppingDefaults(groups);
   header.style.display = 'block';
   if(!groups.length){
     out.innerHTML = '<p class="field-hint">No ingredients found in the selected recipes.</p>';
@@ -2002,21 +2141,22 @@ function renderShoppingListOutput(){
   }
   let totalCost = 0, priced = 0;
   out.innerHTML = groups.map(g=>{
+    const isChecked = shoppingChecked.has(g.key);
     const amountText = (g.amount > 0) ? `${Math.round(g.amount*10)/10} ${unitLabel(g.unit)}`.trim() : '';
     let costText = '';
     if(g.matched){
       const item = pantry.find(p=>p.id===g.pantryId);
-      if(item && item.costPerUnit){
+      if(item && item.costPerUnit && isChecked){
         const cost = g.amount * item.costPerUnit;
         totalCost += cost; priced++;
-        costText = `$${cost.toFixed(2)}`;
+        costText = `£${cost.toFixed(2)}`;
       }
     }
     const notesText = g.notes.length ? ` <span class="field-hint">(+ ${g.notes.map(n=>escapeHtml(n)).join(', ')})</span>` : '';
     const safeId = 'shop-i-' + g.key.replace(/[^a-zA-Z0-9_-]/g,'_');
     return `
-      <div class="shopping-list-row${shoppingChecked.has(g.key)?' checked':''}" data-key="${escapeHtml(g.key)}">
-        <input type="checkbox" id="${safeId}" ${shoppingChecked.has(g.key)?'checked':''}>
+      <div class="shopping-list-row${isChecked?' checked':''}" data-key="${escapeHtml(g.key)}">
+        <input type="checkbox" id="${safeId}" ${isChecked?'checked':''}>
         <label for="${safeId}">${escapeHtml(amountText)} ${escapeHtml(g.label)}${notesText}</label>
         <span class="shopping-list-cost">${costText}</span>
       </div>
@@ -2027,12 +2167,12 @@ function renderShoppingListOutput(){
     const cb = rowEl.querySelector('input[type=checkbox]');
     cb.onchange = ()=>{
       if(cb.checked) shoppingChecked.add(key); else shoppingChecked.delete(key);
-      rowEl.classList.toggle('checked', cb.checked);
+      renderShoppingListOutput(); // re-render so the total updates to match checked items
     };
   });
   footer.style.display = priced > 0 ? 'flex' : 'none';
   document.getElementById('shopping-total').textContent = priced > 0
-    ? `Estimated total: ~$${totalCost.toFixed(2)} (${priced} of ${groups.length} priced)` : '';
+    ? `Estimated total: ~£${totalCost.toFixed(2)} (${priced} of ${groups.length} to buy, priced)` : '';
 }
 
 /* ==================== Filter wiring ==================== */
@@ -2047,6 +2187,25 @@ document.querySelectorAll('#status-filter button').forEach(btn=>{
     renderList();
   };
 });
+
+document.querySelectorAll('.dropdown-toggle').forEach(btn=>{
+  btn.onclick = (e)=>{
+    e.stopPropagation();
+    const menu = btn.nextElementSibling;
+    const wasOpen = menu.classList.contains('open');
+    closeAllDropdowns();
+    if(!wasOpen) menu.classList.add('open');
+  };
+});
+document.addEventListener('click', ()=> closeAllDropdowns());
+
+document.getElementById('btn-clear-filters').onclick = ()=>{
+  activeTag = null; activeCarb = null; activeProtein = null;
+  statusFilter = 'all'; searchQuery = '';
+  document.getElementById('search-input').value = '';
+  document.querySelectorAll('#status-filter button').forEach(b=>b.classList.toggle('active', b.dataset.val==='all'));
+  renderList();
+};
 
 document.getElementById('btn-randomizer').onclick = ()=>{
   const items = filteredRecipes();
